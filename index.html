@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Waste Land (1922) — T. S. Eliot</title>
+  <meta name="description" content="A poem-first, offline-ready annotated reading edition of T. S. Eliot's The Waste Land (1922).">
+  <meta name="theme-color" content="#f8f7f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#131518" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="assets/wasteland-icon.ico">
+  <link rel="stylesheet" href="assets/vendor/leaflet.css">
+  <link rel="stylesheet" href="assets/fonts.css">
+  <link rel="stylesheet" href="assets/edition.css">
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem("wasteland-reader-prefs") || "{}");
+      var d = document.documentElement;
+      if (s.theme && s.theme !== "auto") d.dataset.theme = s.theme;
+      if (s.size && s.size !== "m") d.dataset.size = s.size;
+      if (s.spacing && s.spacing !== "book") d.dataset.spacing = s.spacing;
+    } catch (e) {}
+  </script>
+</head>
+<body data-langmode="gloss" data-linenums="five">
+  <a class="skip" href="#main">Skip to poem</a>
+
+  <header class="site-header">
+    <div class="header-bar">
+      <div class="header-left">
+        <button type="button" class="quiet-btn" id="btn-contents" aria-expanded="false" aria-controls="contents-drawer" title="Movements &amp; 19 scenes (C)">Contents</button>
+        <a class="brand" href="#poem" data-view-link="poem">The Waste Land</a>
+      </div>
+
+      <nav class="view-nav" aria-label="Edition views">
+        <button type="button" class="view-tab" data-view="poem" aria-current="page">Poem</button>
+        <button type="button" class="view-tab" data-view="notes">Eliot’s Notes</button>
+        <button type="button" class="view-tab" data-view="atlas">Atlas</button>
+        <button type="button" class="view-tab" data-view="sources">Sources</button>
+        <button type="button" class="view-tab" data-view="voices">Voices &amp; Tarot</button>
+        <button type="button" class="view-tab" data-view="about">About</button>
+      </nav>
+
+      <div class="header-tools">
+        <button type="button" class="quiet-btn" id="btn-search" aria-haspopup="dialog" title="Search poem &amp; notes (/)">Search</button>
+        <button type="button" class="quiet-btn" id="btn-options" aria-expanded="false" aria-controls="options-drawer" title="Display &amp; language options (O)">Display</button>
+        <button type="button" class="quiet-btn" id="btn-theme-quick" title="Switch Paper / Night Fog">Night</button>
+      </div>
+    </div>
+    <div class="progress-track" aria-hidden="true"><div class="progress-fill" id="progress-fill"></div></div>
+  </header>
+
+  <!-- Slide-Over Left Contents & Scenes Drawer (Closed by Default) -->
+  <div id="contents-backdrop" class="contents-backdrop" hidden></div>
+  <aside id="contents-drawer" class="contents-drawer" hidden aria-label="Contents and scenes">
+    <div class="drawer-head">
+      <span>Movements &amp; 19 Scenes</span>
+      <button type="button" class="icon-close" id="btn-contents-close" aria-label="Close contents">×</button>
+    </div>
+    <div id="scene-rail" class="contents-body"></div>
+  </aside>
+
+  <!-- Compact Display & Language Popover -->
+  <aside id="options-drawer" class="options-drawer" hidden aria-label="Display options">
+    <div class="opt-top">
+      <span>Display &amp; Apparatus</span>
+      <button type="button" class="icon-close" id="btn-options-close" aria-label="Close display options">×</button>
+    </div>
+
+    <fieldset>
+      <legend>Theme</legend>
+      <div class="seg-group">
+        <label class="seg-opt"><input class="sr-only" type="radio" name="theme" value="auto" checked><span>System</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="theme" value="light"><span>Rag Paper</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="theme" value="dark"><span>Night Fog</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Foreign Languages (L)</legend>
+      <div class="seg-group">
+        <label class="seg-opt"><input class="sr-only" type="radio" name="langmode" value="gloss" checked><span>In margin</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="langmode" value="interlinear"><span>Beneath</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="langmode" value="english"><span>In place</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Type Size</legend>
+      <div class="seg-group">
+        <label class="seg-opt"><input class="sr-only" type="radio" name="size" value="s"><span>S</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="size" value="m" checked><span>M</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="size" value="l"><span>L</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="size" value="xl"><span>XL</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Line Numbers</legend>
+      <div class="seg-group">
+        <label class="seg-opt"><input class="sr-only" type="radio" name="linenums" value="five" checked><span>Every 5th</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="linenums" value="all"><span>All</span></label>
+        <label class="seg-opt"><input class="sr-only" type="radio" name="linenums" value="eliot"><span>Eliot † only</span></label>
+      </div>
+    </fieldset>
+
+    <hr class="opt-sep">
+
+    <fieldset>
+      <legend>On the Page</legend>
+      <label class="opt-check"><input type="checkbox" name="quietHighlights"> <span>Hide underlines until hover</span></label>
+      <label class="opt-check"><input type="checkbox" name="hairline" checked> <span>Reading progress hairline</span></label>
+      <label class="opt-check"><input type="checkbox" name="textOnly1922"> <span>As printed (1922 text &amp; Eliot’s notes only)</span></label>
+    </fieldset>
+
+    <hr class="opt-sep">
+
+    <fieldset>
+      <legend>In Commentary Notes</legend>
+      <label class="opt-check"><input type="checkbox" name="showEliot" checked> <span>Eliot’s 1922 Notes &amp; † markers</span></label>
+      <label class="opt-check"><input type="checkbox" name="showAllusions" checked> <span>Winding Way &amp; editorial commentary</span></label>
+      <label class="opt-check"><input type="checkbox" name="showSources" checked> <span>Primary source parallels</span></label>
+      <label class="opt-check"><input type="checkbox" name="showPound" checked> <span>Ezra Pound’s 1922 draft notes</span></label>
+    </fieldset>
+
+    <div class="opt-footer">
+      <button type="button" class="opt-reset" id="btn-reset-prefs">Reset defaults</button>
+      <span>Keys: C · L · [ ] · / · Esc</span>
+    </div>
+  </aside>
+
+  <main id="main" tabindex="-1">
+    <!-- VIEW 1: POEM (Pure Centered Column Until a Note Is Opened!) -->
+    <section id="view-poem" class="view-section" aria-label="The Waste Land">
+      <div class="reading-stage" id="reading-stage">
+        <article class="poem-folio" id="poem-folio" aria-label="Poem text"></article>
+
+        <!-- Unboxed Editorial Margin Sheet — Starts Hidden, Closes Cleanly on × or Esc -->
+        <aside class="commentary-rail" id="commentary-rail" hidden aria-label="Commentary">
+          <div class="rail-topbar">
+            <div class="rail-mode-tabs" role="group" aria-label="Commentary view">
+              <button type="button" class="rail-mode-btn" id="rail-mode-card" aria-pressed="true">Note</button>
+              <button type="button" class="rail-mode-btn" id="rail-mode-list" aria-pressed="false">Index (101)</button>
+            </div>
+            <div class="rail-step-nav">
+              <button type="button" class="rail-step-btn" id="btn-prev-ann" title="Previous note ([)" aria-label="Previous note">‹</button>
+              <button type="button" class="rail-step-btn" id="btn-next-ann" title="Next note (])" aria-label="Next note">›</button>
+              <button type="button" class="rail-step-btn rail-close-btn" id="btn-close-rail" title="Close commentary (Esc)" aria-label="Close commentary">×</button>
+            </div>
+          </div>
+          <div id="rail-body"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: ELIOT'S 1922 NOTES -->
+    <section id="view-notes" class="view-section folio-page" hidden aria-label="T. S. Eliot's 1922 Notes"></section>
+
+    <!-- VIEW 3: OFFLINE SVG LITERARY ATLAS -->
+    <section id="view-atlas" class="view-section folio-page" hidden aria-label="Literary Atlas"></section>
+
+    <!-- VIEW 4: SOURCES CONCORDANCE -->
+    <section id="view-sources" class="view-section folio-page" hidden aria-label="Sources Concordance"></section>
+
+    <!-- VIEW 5: VOICES, TAROT & MOTIFS -->
+    <section id="view-voices" class="view-section folio-page" hidden aria-label="Voices, Tarot, and Motifs"></section>
+
+    <!-- VIEW 6: ABOUT & FURTHER COMMENTARIES -->
+    <section id="view-about" class="view-section folio-page" hidden aria-label="About and Further Commentaries"></section>
+  </main>
+
+  <footer class="site-footer">
+    <span>T. S. Eliot, <em>The Waste Land</em> &amp; Notes (1922, Public Domain) · Selected notes adapted from <a href="https://wasteland.windingway.org/" target="_blank" rel="noopener noreferrer">wasteland.windingway.org</a> (CC BY-SA 4.0).</span>
+    <span>Offline edition · Libre Caslon Text &amp; IBM Plex Sans</span>
+  </footer>
+
+  <!-- Instant Search Modal -->
+  <div id="search-backdrop" class="search-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="search-title">
+    <div class="search-dialog">
+      <div class="search-input-row">
+        <span id="search-title" class="sr-only">Search The Waste Land</span>
+        <input type="search" id="search-input" class="search-input" placeholder="Search lines, Eliot’s notes, allusions, sources, or places…" autocomplete="off">
+        <button type="button" class="quiet-btn" id="btn-search-close">Esc</button>
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/vendor/leaflet.js"></script>
+  <script src="assets/edition-data.js"></script>
+  <script src="assets/reader.js"></script>
+</body>
+</html>
