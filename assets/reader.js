@@ -26,7 +26,6 @@
   let railOpen = false;       // Starts closed — poem owns the page!
   let activeAnnId = null;
   let activeEliotOnlyKey = null;
-  let railMode = "card";      // "card" | "list"
   let atlasMap = "city";     // "city" | "thames" | "world"
   let activePlaceId = "loc-london-bridge";
   let leafletMap = null;
@@ -205,7 +204,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Floating Right Commentary Panel (Zero Poem Movement, Clean Close)
+     Floating Right Commentary Panel (Economical Hierarchy + Progressive Disclosure)
      ------------------------------------------------------------------------ */
   function renderRail() {
     const rail = document.getElementById("commentary-rail");
@@ -217,12 +216,7 @@
     }
 
     rail.hidden = false;
-    document.getElementById("rail-mode-card").setAttribute("aria-pressed", String(railMode === "card"));
-    document.getElementById("rail-mode-list").setAttribute("aria-pressed", String(railMode === "list"));
-
-    if (railMode === "list") {
-      renderRailList(body);
-    } else if (activeAnnId && ED.annotations[activeAnnId]) {
+    if (activeAnnId && ED.annotations[activeAnnId]) {
       renderAnnotationCard(body, ED.annotations[activeAnnId]);
     } else if (activeEliotOnlyKey && ED.eliot_notes[activeEliotOnlyKey]) {
       renderEliotOnlyCard(body, ED.eliot_notes[activeEliotOnlyKey]);
@@ -235,31 +229,25 @@
     railOpen = false;
     activeAnnId = null;
     activeEliotOnlyKey = null;
-    railMode = "card";
     document.querySelectorAll(".ann-span.is-active").forEach((el) => el.classList.remove("is-active"));
     document.querySelectorAll(".poem-line.line-active").forEach((el) => el.classList.remove("line-active"));
     renderRail();
   }
 
-  function renderRailList(body) {
-    let html = "";
-    for (const id of ED.annotation_order) {
-      const a = ED.annotations[id];
-      const range =
-        a.line_start === 0
-          ? "Front"
-          : a.line_start === a.line_end
-          ? `l. ${a.line_start}`
-          : `${a.line_start}–${a.line_end}`;
-      const isAct = id === activeAnnId;
-      html += `
-        <button type="button" class="rail-list-item${isAct ? " active" : ""}" data-open-ann="${id}" data-scroll-poem="true">
-          <span class="rail-list-ln">${range}${a.eliot_note_key ? " †" : ""}</span>
-          <span>${esc(a.title)}</span>
-        </button>
-      `;
-    }
-    body.innerHTML = html;
+  function buildNoteHeader(refLabel, copyLine) {
+    const refBtn = copyLine > 0
+      ? `<button type="button" class="note-ref" data-copy-line="${copyLine}" title="Copy link to line ${copyLine}">${esc(refLabel)}</button>`
+      : `<span class="note-ref" style="cursor:default">${esc(refLabel)}</span>`;
+    return `
+      <div class="note-head">
+        ${refBtn}
+        <div class="note-actions">
+          <button type="button" class="rail-step-btn" data-rail-step="-1" title="Previous note ([)" aria-label="Previous note">‹</button>
+          <button type="button" class="rail-step-btn" data-rail-step="1" title="Next note (])" aria-label="Next note">›</button>
+          <button type="button" class="rail-step-btn rail-close-btn" id="btn-close-rail" data-rail-close="true" title="Close (Esc)" aria-label="Close note">×</button>
+        </div>
+      </div>
+    `;
   }
 
   function renderAnnotationCard(body, ann) {
@@ -270,88 +258,94 @@
         ? `Line ${ann.line_start}`
         : `Lines ${ann.line_start}–${ann.line_end}`;
 
-    const partMov = movementByPart.get(ann.part);
     const eliotNote = ann.eliot_note_key ? ED.eliot_notes[ann.eliot_note_key] : null;
     const sc = ann.line_start > 0 ? ED.scenes.find((s) => s.line_start <= ann.line_start && ann.line_end <= s.line_end) : null;
 
-    let html = `
-      <div class="note-kicker">
-        <span>${rangeLabel}${partMov ? ` · ${partMov.numeral}. ${esc(partMov.title)}` : ""}</span>
-        ${ann.line_start > 0 ? `<button type="button" class="copy-cite-btn" data-copy-line="${ann.line_start}" title="Copy link to line ${ann.line_start}">¶</button>` : ""}
-      </div>
-      <h3 class="note-title">${esc(ann.title)}</h3>
-      ${sc ? `<p class="note-voice">${esc(sc.voice)} · ${esc(sc.setting)}</p>` : ""}
-    `;
+    let html = buildNoteHeader(rangeLabel, ann.line_start);
 
-    // 1. Foreign-language translations
+    // Show concise heading only for places / front matter / thematic titles (avoid parroting a quoted line verbatim)
+    const isVerbatimQuoteTitle = ann.title.startsWith("“") && ann.line_start > 0;
+    if (!isVerbatimQuoteTitle) {
+      html += `<h3 class="note-title">${esc(ann.title)}</h3>`;
+    }
+
+    // 1. Translation — concise English rendering only (original sits right beside it in the poem!)
     if (ann.translations && ann.translations.length) {
-      html += `<div class="note-section layer-tr"><p class="note-label">Translation</p>`;
-      for (const tr of ann.translations) {
-        html += `<p><em>${esc(tr.original)}</em><br><span style="color:var(--muted)">${esc(tr.lang_name)}:</span> “${esc(tr.translation)}”</p>`;
-      }
-      html += `</div>`;
+      const langs = [...new Set(ann.translations.map((t) => t.lang_name))].join(" & ");
+      const joined = ann.translations.map((t) => t.translation).join(" ");
+      html += `<div class="note-translation">
+        <span class="tr-lang">${esc(langs)}</span>
+        “${esc(joined)}”
+      </div>`;
     }
 
-    // 2. T. S. Eliot's 1922 Note
+    // 2. T. S. Eliot's own 1922 Note (prominent, calm tinted block)
     if (eliotNote) {
-      html += `<div class="note-section layer-eliot">
-        <p class="note-label is-eliot">T. S. Eliot’s 1922 Note (${esc(eliotNote.label)})</p>
+      html += `<div class="note-eliot layer-eliot">
+        <span class="note-eliot-tag">Eliot’s 1922 Note</span>
         <div>${eliotNote.html}</div>
-        ${eliotNote.translation ? `
-          <p class="tr-note"><strong>Translation (${esc(eliotNote.translation.lang)}):</strong> ${esc(eliotNote.translation.text)}</p>
-        ` : ""}
+        ${eliotNote.translation ? `<p class="tr-note"><strong>English:</strong> ${esc(eliotNote.translation.text)}</p>` : ""}
       </div>`;
     }
 
-    // 3. Commentary
+    // 3. Single primary commentary body (never stack two overlapping commentary paragraphs by default!)
+    let hasSecondaryWW = false;
     if (ann.commentary) {
-      html += `<div class="note-section layer-editorial">
-        <p class="note-label">Commentary</p>
-        <p>${esc(ann.commentary)}</p>
-      </div>`;
+      html += `<div class="note-body layer-editorial"><p>${esc(ann.commentary)}</p></div>`;
+      hasSecondaryWW = Boolean(ann.winding_way_html);
+    } else if (ann.winding_way_html) {
+      html += `<div class="note-body layer-ww">${ann.winding_way_html}</div>`;
     }
 
-    // 4. Primary Source Parallel
+    // 4. Collapsible secondary scholarly layers — 1 click away, zero wall-of-text clutter
     if (ann.primary_source) {
       const ps = ann.primary_source;
-      html += `<div class="note-section layer-source">
-        <p class="note-label">Primary Source</p>
-        <div class="src-meta">${esc(ps.author)}, <em>${esc(ps.work)}</em>${ps.citation ? ` · ${esc(ps.citation)}` : ""}</div>
-        <blockquote class="src-quote"${ps.original_lang ? ` lang="${esc(ps.original_lang)}"` : ""}>${esc(ps.original)}</blockquote>
-        ${ps.translation ? `<p class="tr-note"><strong>English:</strong> ${esc(ps.translation)}</p>` : ""}
-      </div>`;
-    }
-
-    // 5. Winding Way CC BY-SA 4.0 Context
-    if (ann.winding_way_html) {
-      html += `<div class="note-section layer-ww">
-        <p class="note-label">Context · Winding Way</p>
-        <div>${ann.winding_way_html}</div>
-        <p class="ww-attr">Adapted from <a href="${esc(ann.winding_way_url)}" target="_blank" rel="noopener noreferrer">wasteland.windingway.org</a> (CC BY-SA 4.0).</p>
-      </div>`;
-    }
-
-    // 6. Ezra Pound 1922 Manuscript Note
-    if (ann.pound_note) {
-      html += `<div class="note-section layer-pound">
-        <p class="note-label">Ezra Pound &amp; the 1922 Drafts</p>
-        <p>${esc(ann.pound_note)}</p>
-      </div>`;
-    }
-
-    // 7. Cross-References, Atlas Link & Motifs
-    if ((ann.cross_refs && ann.cross_refs.length) || (ann.motifs && ann.motifs.length) || ann.place_id) {
-      html += `<div class="note-section layer-motifs">
-        <p class="note-label">Echoes &amp; References</p>
-        <div class="echo-list">
-          ${ann.place_id ? `<button type="button" class="echo-link" data-jump-atlas="${esc(ann.place_id)}" data-atlas-target="${esc(ann.place_map || "london")}">View on Literary Atlas ↗</button>` : ""}
-          ${(ann.cross_refs || []).map((cr) => `<button type="button" class="echo-link" data-jump-line="${cr.line}">${esc(cr.label)}</button>`).join("")}
-          ${(ann.motifs || []).map((mid) => {
-            const m = ED.motifs.find((x) => x.id === mid);
-            return m ? `<button type="button" class="echo-link" data-jump-motif="${m.id}">#${esc(m.name)}</button>` : "";
-          }).join("")}
+      html += `<details class="note-fold layer-source">
+        <summary><span>Source · ${esc(ps.author)}, <em>${esc(ps.work)}</em></span></summary>
+        <div class="note-fold-body">
+          ${ps.citation ? `<div class="src-meta">${esc(ps.citation)}</div>` : ""}
+          <blockquote class="src-quote"${ps.original_lang ? ` lang="${esc(ps.original_lang)}"` : ""}>${esc(ps.original)}</blockquote>
+          ${ps.translation ? `<p class="tr-note"><strong>English:</strong> ${esc(ps.translation)}</p>` : ""}
         </div>
-      </div>`;
+      </details>`;
+    }
+
+    if (ann.pound_note) {
+      html += `<details class="note-fold layer-pound">
+        <summary><span>1922 drafts &amp; Ezra Pound</span></summary>
+        <div class="note-fold-body"><p>${esc(ann.pound_note)}</p></div>
+      </details>`;
+    }
+
+    if (hasSecondaryWW) {
+      html += `<details class="note-fold layer-ww">
+        <summary><span>More context · Winding Way</span></summary>
+        <div class="note-fold-body">
+          ${ann.winding_way_html}
+          <p class="tr-note"><a href="${esc(ann.winding_way_url)}" target="_blank" rel="noopener noreferrer">wasteland.windingway.org</a> (CC BY-SA 4.0)</p>
+        </div>
+      </details>`;
+    }
+
+    // 5. Quiet footer: echoes, Atlas link, speaker context, or Winding Way credit
+    const footRows = [];
+    if (ann.place_id || (ann.cross_refs && ann.cross_refs.length)) {
+      const links = [];
+      if (ann.place_id) links.push(`<button type="button" class="echo-link" data-jump-atlas="${esc(ann.place_id)}" data-atlas-target="${esc(ann.place_map || "city")}">Atlas ↗</button>`);
+      for (const cr of (ann.cross_refs || [])) {
+        links.push(`<button type="button" class="echo-link" data-jump-line="${cr.line}">${esc(cr.label)}</button>`);
+      }
+      footRows.push(`<div class="note-foot-row layer-motifs">${links.join("")}</div>`);
+    }
+    if (sc) {
+      footRows.push(`<div class="note-foot-row layer-motifs">${esc(sc.voice)} · ${esc(sc.setting)}</div>`);
+    }
+    if (!hasSecondaryWW && ann.winding_way_url) {
+      footRows.push(`<div class="note-foot-row layer-ww">Note via <a href="${esc(ann.winding_way_url)}" target="_blank" rel="noopener noreferrer">Winding Way</a> (CC BY-SA 4.0)</div>`);
+    }
+
+    if (footRows.length) {
+      html += `<div class="note-foot">${footRows.join("")}</div>`;
     }
 
     body.innerHTML = html;
@@ -359,14 +353,11 @@
 
   function renderEliotOnlyCard(body, note) {
     body.innerHTML = `
-      <div class="note-kicker">
-        <span>${esc(note.label)}</span>
-        ${note.line > 0 ? `<button type="button" class="copy-cite-btn" data-copy-line="${note.line}" title="Copy link">¶</button>` : ""}
-      </div>
-      <h3 class="note-title">T. S. Eliot’s 1922 Note</h3>
-      <div class="note-section layer-eliot">
+      ${buildNoteHeader(note.label, note.line)}
+      <div class="note-eliot layer-eliot">
+        <span class="note-eliot-tag">Eliot’s 1922 Note</span>
         <div>${note.html}</div>
-        ${note.translation ? `<p class="tr-note"><strong>Translation (${esc(note.translation.lang)}):</strong> ${esc(note.translation.text)}</p>` : ""}
+        ${note.translation ? `<p class="tr-note"><strong>English:</strong> ${esc(note.translation.text)}</p>` : ""}
       </div>
     `;
   }
@@ -382,7 +373,6 @@
     railOpen = true;
     activeAnnId = annId;
     activeEliotOnlyKey = null;
-    railMode = "card";
 
     document.querySelectorAll(".ann-span.is-active").forEach((el) => el.classList.remove("is-active"));
     document.querySelectorAll(".poem-line.line-active").forEach((el) => el.classList.remove("line-active"));
@@ -415,7 +405,6 @@
       railOpen = true;
       activeAnnId = null;
       activeEliotOnlyKey = ln.eliot_note_key;
-      railMode = "card";
       renderRail();
     } else {
       let targetAnn = ln.ann_ids && ln.ann_ids.length ? ln.ann_ids[0] : ln.fallback_ann_id;
@@ -434,7 +423,6 @@
         railOpen = true;
         activeAnnId = null;
         activeEliotOnlyKey = ln.eliot_note_key;
-        railMode = "card";
         renderRail();
       }
     }
@@ -448,6 +436,33 @@
   }
 
   function stepAnnotation(delta) {
+    if (prefs.textOnly1922) {
+      const order = ED.eliot_notes_order;
+      if (!order.length) return;
+      let idx = activeEliotOnlyKey ? order.indexOf(activeEliotOnlyKey) : -1;
+      if (idx === -1) idx = delta > 0 ? 0 : order.length - 1;
+      else idx = (idx + delta + order.length) % order.length;
+      const key = order[idx];
+      const note = ED.eliot_notes[key];
+      if (!note) return;
+      railOpen = true;
+      activeAnnId = null;
+      activeEliotOnlyKey = key;
+      document.querySelectorAll(".ann-span.is-active").forEach((el) => el.classList.remove("is-active"));
+      document.querySelectorAll(".poem-line.line-active").forEach((el) => el.classList.remove("line-active"));
+      if (note.line > 0) {
+        const row = document.getElementById("L" + note.line);
+        if (row) {
+          row.classList.add("line-active");
+          row.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      renderRail();
+      document.getElementById("commentary-rail").scrollTop = 0;
+      return;
+    }
     const order = ED.annotation_order;
     if (!order.length) return;
     let idx = activeAnnId ? order.indexOf(activeAnnId) : -1;
@@ -1016,19 +1031,7 @@
       showToast("Display options reset");
     });
 
-    // Commentary sheet controls (including working × close!)
-    document.getElementById("rail-mode-card").addEventListener("click", () => {
-      railMode = "card";
-      if (!activeAnnId && !activeEliotOnlyKey) activeAnnId = ED.annotation_order[0];
-      renderRail();
-    });
-    document.getElementById("rail-mode-list").addEventListener("click", () => {
-      railMode = "list";
-      renderRail();
-    });
-    document.getElementById("btn-prev-ann").addEventListener("click", () => stepAnnotation(-1));
-    document.getElementById("btn-next-ann").addEventListener("click", () => stepAnnotation(1));
-    document.getElementById("btn-close-rail").addEventListener("click", closeRail);
+    // Delegated note-header actions (step & close) handled in main click listener below
 
     // Search
     document.getElementById("btn-search").addEventListener("click", openSearch);
@@ -1058,6 +1061,16 @@
       }
       if (!refMenu.hidden && !refMenu.contains(e.target) && !refBtn.contains(e.target)) {
         setRefMenuOpen(false);
+      }
+
+      const stepBtn = e.target.closest("[data-rail-step]");
+      if (stepBtn) {
+        stepAnnotation(Number(stepBtn.dataset.railStep));
+        return;
+      }
+      if (e.target.closest("[data-rail-close]")) {
+        closeRail();
+        return;
       }
 
       const annEl = e.target.closest("[data-ann]");
