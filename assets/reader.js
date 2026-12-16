@@ -16,15 +16,8 @@
   const DEFAULT_PREFS = {
     theme: "auto",
     size: "m",
-    spacing: "book",
-    linenums: "five",
     langmode: "gloss",
-    showEliot: true,
-    showAllusions: true,
-    showSources: true,
-    showPound: true,
     quietHighlights: false,
-    hairline: true,
     textOnly1922: false,
   };
 
@@ -94,38 +87,24 @@
     else html.dataset.theme = prefs.theme;
 
     html.dataset.size = prefs.size;
-    html.dataset.spacing = prefs.spacing;
     body.dataset.langmode = prefs.langmode;
-    body.dataset.linenums = prefs.linenums;
 
-    body.classList.toggle("hide-eliot", !prefs.showEliot);
-    body.classList.toggle("hide-allusions", !prefs.showAllusions);
-    body.classList.toggle("hide-sources", !prefs.showSources);
-    body.classList.toggle("hide-pound", !prefs.showPound);
     body.classList.toggle("quiet-highlights", Boolean(prefs.quietHighlights));
-    body.classList.toggle("no-hairline", !prefs.hairline);
     body.classList.toggle("text-only-1922", Boolean(prefs.textOnly1922));
 
     const drawer = document.getElementById("options-drawer");
     if (drawer) {
-      ["theme", "size", "linenums", "langmode"].forEach((name) => {
+      ["theme", "size", "langmode"].forEach((name) => {
         const input = drawer.querySelector(`input[name="${name}"][value="${prefs[name]}"]`);
         if (input) input.checked = true;
       });
-      ["showEliot", "showAllusions", "showSources", "showPound", "quietHighlights", "hairline", "textOnly1922"].forEach((name) => {
+      ["quietHighlights", "textOnly1922"].forEach((name) => {
         const input = drawer.querySelector(`input[name="${name}"]`);
         if (input) input.checked = Boolean(prefs[name]);
       });
     }
 
-    const themeBtn = document.getElementById("btn-theme-quick");
-    if (themeBtn) {
-      const isDark =
-        prefs.theme === "dark" ||
-        (prefs.theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      themeBtn.textContent = isDark ? "Paper" : "Night";
-      syncLeafletTiles(isDark);
-    }
+    syncLeafletTiles(isDarkThemeNow());
   }
 
   /* ------------------------------------------------------------------------
@@ -817,15 +796,48 @@
   /* ------------------------------------------------------------------------
      View Switching & Instant Search
      ------------------------------------------------------------------------ */
+  const VIEW_LABELS = {
+    notes: "Eliot’s Notes",
+    atlas: "Literary Atlas",
+    sources: "Sources",
+    voices: "Voices & Tarot",
+    about: "About",
+  };
+
+  function setRefMenuOpen(open) {
+    const menu = document.getElementById("ref-menu");
+    const btn = document.getElementById("btn-ref-menu");
+    if (menu) menu.hidden = !open;
+    if (btn) btn.setAttribute("aria-expanded", String(open));
+  }
+
   function switchView(viewName, updateHash = true) {
     currentView = viewName;
+    setRefMenuOpen(false);
     document.querySelectorAll(".view-section").forEach((s) => {
       s.hidden = s.id !== "view-" + viewName;
     });
-    document.querySelectorAll(".view-tab").forEach((t) => {
+    document.querySelectorAll(".ref-drop-item").forEach((t) => {
       if (t.dataset.view === viewName) t.setAttribute("aria-current", "page");
       else t.removeAttribute("aria-current");
     });
+
+    const locBtn = document.getElementById("btn-contents");
+    const backBtn = document.getElementById("btn-back-poem");
+    const refBtn = document.getElementById("btn-ref-menu");
+    const refLbl = document.getElementById("ref-menu-label");
+    if (viewName === "poem") {
+      if (locBtn) locBtn.hidden = false;
+      if (backBtn) backBtn.hidden = true;
+      if (refBtn) refBtn.classList.remove("is-active");
+      if (refLbl) refLbl.textContent = "Reference";
+    } else {
+      if (locBtn) locBtn.hidden = true;
+      if (backBtn) backBtn.hidden = false;
+      if (refBtn) refBtn.classList.add("is-active");
+      if (refLbl) refLbl.textContent = VIEW_LABELS[viewName] || "Reference";
+    }
+
     if (viewName === "atlas") renderAtlasView();
     if (viewName === "sources") renderSourcesView();
     if (viewName === "voices") renderVoicesView();
@@ -925,13 +937,30 @@
     if (currentView !== "poem") return;
     const lines = document.querySelectorAll(".poem-line[data-scene]");
     let activeScene = ED.scenes[0]?.id;
+    let activePart = 1;
     for (const el of lines) {
-      if (el.getBoundingClientRect().top <= 160) activeScene = el.dataset.scene;
-      else break;
+      if (el.getBoundingClientRect().top <= 240) {
+        activeScene = el.dataset.scene;
+        activePart = Number(el.dataset.part || 1);
+      } else {
+        break;
+      }
     }
+    // Also honor movement headers scrolled near the top of the viewport
+    document.querySelectorAll(".movement-header").forEach((mh) => {
+      if (mh.getBoundingClientRect().top <= 180) {
+        const num = Number((mh.id || "").replace("part-", ""));
+        if (num >= 1) activePart = num;
+      }
+    });
     document.querySelectorAll(".scene-item-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.sceneId === activeScene);
     });
+    const mov = movementByPart.get(activePart);
+    const lbl = document.getElementById("locator-label");
+    if (mov && lbl) {
+      lbl.textContent = `${mov.numeral}. ${mov.title}`;
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -946,7 +975,7 @@
       switchView("poem");
     });
 
-    // Contents drawer
+    // Contents / Jump to Passage drawer
     document.getElementById("btn-contents").addEventListener("click", () => {
       const isOpen = !document.getElementById("contents-drawer").hidden;
       setContentsOpen(!isOpen);
@@ -954,14 +983,11 @@
     document.getElementById("btn-contents-close").addEventListener("click", () => setContentsOpen(false));
     document.getElementById("contents-backdrop").addEventListener("click", () => setContentsOpen(false));
 
-    // Quick theme toggle
-    document.getElementById("btn-theme-quick").addEventListener("click", () => {
-      const isDark =
-        prefs.theme === "dark" ||
-        (prefs.theme === "auto" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-      prefs.theme = isDark ? "light" : "dark";
-      savePrefs();
-      applyPrefs();
+    // Reference dropdown menu
+    const refBtn = document.getElementById("btn-ref-menu");
+    const refMenu = document.getElementById("ref-menu");
+    refBtn.addEventListener("click", () => {
+      setRefMenuOpen(refMenu.hidden);
     });
 
     // Display options popover
@@ -1030,6 +1056,9 @@
       if (!optDrawer.hidden && !optDrawer.contains(e.target) && !optBtn.contains(e.target)) {
         toggleOptions(false);
       }
+      if (!refMenu.hidden && !refMenu.contains(e.target) && !refBtn.contains(e.target)) {
+        setRefMenuOpen(false);
+      }
 
       const annEl = e.target.closest("[data-ann]");
       if (annEl && !prefs.textOnly1922) {
@@ -1073,8 +1102,12 @@
       const jumpPart = e.target.closest("[data-jump-part]");
       if (jumpPart) {
         setContentsOpen(false);
+        const pNum = Number(jumpPart.dataset.jumpPart);
         if (currentView !== "poem") switchView("poem");
-        document.getElementById("part-" + jumpPart.dataset.jumpPart)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        const mov = movementByPart.get(pNum);
+        const lbl = document.getElementById("locator-label");
+        if (mov && lbl) lbl.textContent = `${mov.numeral}. ${mov.title}`;
+        document.getElementById("part-" + pNum)?.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
 
@@ -1146,6 +1179,7 @@
 
       if (e.key === "Escape") {
         if (!document.getElementById("search-backdrop").hidden) closeSearch();
+        else if (!refMenu.hidden) setRefMenuOpen(false);
         else if (!optDrawer.hidden) toggleOptions(false);
         else if (!document.getElementById("contents-drawer").hidden) setContentsOpen(false);
         else if (railOpen) closeRail();
